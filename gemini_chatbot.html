@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Chatbot Gemini AI</title>
+    <!-- Memuat Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* Menggunakan font Inter */
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+        /* Style tambahan untuk chat bubble */
+        .chat-bubble {
+            max-width: 75%;
+            word-wrap: break-word;
+        }
+        /* Scrollbar styling */
+        #chat-history::-webkit-scrollbar {
+            width: 6px;
+        }
+        #chat-history::-webkit-scrollbar-track {
+            background: #f1f1f1;
+            border-radius: 10px;
+        }
+        #chat-history::-webkit-scrollbar-thumb {
+            background: #888;
+            border-radius: 10px;
+        }
+        #chat-history::-webkit-scrollbar-thumb:hover {
+            background: #555;
+        }
+    </style>
+    <!-- Memuat font Inter dari Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+</head>
+<body class="bg-gray-100 dark:bg-gray-900 text-gray-900 dark:text-gray-100">
+
+    <div class="flex flex-col h-screen max-w-3xl mx-auto p-4">
+        <!-- Header -->
+        <header class="border-b-2 border-gray-200 dark:border-gray-700 pb-4 mb-4">
+            <h1 class="text-3xl font-bold text-center text-blue-600 dark:text-blue-400">Chatbot Gemini AI</h1>
+            <p class="text-center text-sm text-gray-600 dark:text-gray-400">Didukung oleh gemini-2.5-flash-preview-09-2025</p>
+        </header>
+
+        <!-- Area Chat History -->
+        <main id="chat-history" class="flex-1 overflow-y-auto bg-white dark:bg-gray-800 p-4 rounded-lg shadow-inner space-y-4 mb-4">
+            <!-- Pesan selamat datang dari Bot -->
+            <div class="flex justify-start">
+                <div class="chat-bubble bg-gray-200 dark:bg-gray-700 text-gray-800 dark:text-gray-200 p-3 rounded-lg rounded-bl-none shadow">
+                    <p class="text-sm">Halo! Saya adalah chatbot Gemini. Apa yang ingin Anda tanyakan hari ini?</p>
+                </div>
+            </div>
+            <!-- Pesan akan ditambahkan di sini oleh JavaScript -->
+        </main>
+
+        <!-- Area Input -->
+        <footer class="mt-auto">
+            <div class="flex items-center space-x-2">
+                <input
+                    type="text"
+                    id="user-input"
+                    placeholder="Ketik pesan Anda di sini..."
+                    class="flex-1 p-3 border border-gray-300 dark:border-gray-600 rounded-lg shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 dark:bg-gray-700 dark:text-white"
+                >
+                <button
+                    id="send-button"
+                    class="bg-blue-600 hover:bg-blue-700 text-white font-semibold py-3 px-5 rounded-lg shadow-md transition duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2"
+                >
+                    <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" fill="currentColor" class="bi bi-send-fill" viewBox="0 0 16 16">
+                      <path d="M15.964.686a.5.5 0 0 0-.65-.65L.767 5.855H.766l-.452.18a.5.5 0 0 0-.082.887l.41.26.001.002 4.995 3.178 3.178 4.995.002.001.26.41a.5.5 0 0 0 .886-.083l6-15Zm-1.833 1.89L6.637 10.07l.215.338a.5.5 0 0 0 .154.154l.338.215 7.494-7.494Z"/>
+                    </svg>
+                </button>
+            </div>
+        </footer>
+    </div>
+
+    <script>
+        // --- Referensi Elemen DOM ---
+        const chatHistory = document.getElementById('chat-history');
+        const userInput = document.getElementById('user-input');
+        const sendButton = document.getElementById('send-button');
+
+        // --- Model dan API ---
+        const MODEL_NAME = 'gemini-2.5-flash-preview-09-2025';
+        // API Key dibiarkan kosong, akan diinjeksi oleh lingkungan
+        const API_KEY = ''; 
+        // PERBAIKAN: Mengoreksi salah eja "generativelangugage" menjadi "generativelanguage"
+        const API_URL = `https://generativelanguage.googleapis.com/v1beta/models/${MODEL_NAME}:generateContent?key=${API_KEY}`;
+
+        // Menyimpan histori percakapan sederhana (untuk konteks di masa depan)
+        // Saat ini, kita hanya akan mengirim prompt terakhir
+        let conversationHistory = [];
+
+        // --- Event Listeners ---
+
+        // Klik Tombol Kirim
+        sendButton.addEventListener('click', sendMessage);
+
+        // Tekan Enter di Input
+        userInput.addEventListener('keydown', (event) => {
+            if (event.key === 'Enter' && !event.shiftKey) {
+                event.preventDefault(); // Mencegah baris baru
+                sendMessage();
+            }
+        });
+
+        // --- Fungsi Utama ---
+
+        /**
+         * Mengirim pesan pengguna dan memicu respons bot.
+         */
+        async function sendMessage() {
+            const messageText = userInput.value.trim();
+            if (messageText === '') return;
+
+            // 1. Tampilkan pesan pengguna
+            addMessageToUI('user', messageText);
+
+            // 2. Kosongkan input
+            userInput.value = '';
+
+            // 3. Tampilkan indikator loading
+            const loadingBubble = addMessageToUI('bot', '...', true); // true untuk mode loading
+
+            try {
+                // 4. Panggil API Gemini
+                const botResponse = await getGeminiResponse(messageText);
+                
+                // 5. Perbarui bubble loading dengan respons asli
+                updateMessageBubble(loadingBubble, botResponse);
+
+            } catch (error) {
+                console.error("Error calling Gemini API:", error);
+                // 6. Tampilkan pesan error
+                let errorMessage = "Maaf, terjadi kesalahan. Silakan coba lagi.";
+                // Periksa pesan error spesifik untuk NetworkError
+                if (error.message.includes('NetworkError')) {
+                    errorMessage = "Gagal terhubung ke server. Periksa koneksi internet Anda atau URL API.";
+                } else if (error.message.includes('429')) {
+                    errorMessage = "Terlalu banyak permintaan. Mohon tunggu sebentar.";
+                }
+                updateMessageBubble(loadingBubble, errorMessage);
+            }
+        }
+
+        /**
+         * Menambahkan bubble pesan baru ke antarmuka chat.
+         * @param {string} sender - 'user' atau 'bot'
+         * @param {string} text - Teks pesan
+         * @param {boolean} [isLoading=false] - Jika true, tambahkan animasi loading
+         * @returns {HTMLElement} - Elemen div bubble pesan yang baru dibuat
+         */
+        function addMessageToUI(sender, text, isLoading = false) {
+            const messageDiv = document.createElement('div');
+            const bubbleDiv = document.createElement('div');
+            const textP = document.createElement('p');
+            
+            messageDiv.classList.add('flex');
+            bubbleDiv.classList.add('chat-bubble', 'p-3', 'rounded-lg', 'shadow', 'text-sm');
+            
+            if (sender === 'user') {
+                messageDiv.classList.add('justify-end');
+                bubbleDiv.classList.add('bg-blue-600', 'text-white', 'rounded-br-none');
+            } else {
+                messageDiv.classList.add('justify-start');
+                bubbleDiv.classList.add('bg-gray-200', 'dark:bg-gray-700', 'text-gray-800', 'dark:text-gray-200', 'rounded-bl-none');
+            }
+
+            if (isLoading) {
+                // Tampilkan animasi "typing" sederhana
+                bubbleDiv.innerHTML = `
+                    <div class="flex items-center space-x-1">
+                        <div class="w-2 h-2 bg-gray-500 rounded-full animate-bounce" style="animation-delay: 0s;"></div>
+                        <div class="w-2 h-2 bg-gray-500 rounded-full animate-bounce" style="animation-delay: 0.1s;"></div>
+                        <div class="w-2 h-2 bg-gray-500 rounded-full animate-bounce" style="animation-delay: 0.2s;"></div>
+                    </div>
+                `;
+            } else {
+                textP.textContent = text;
+                bubbleDiv.appendChild(textP);
+            }
+
+            messageDiv.appendChild(bubbleDiv);
+            chatHistory.appendChild(messageDiv);
+
+            // Scroll otomatis ke bawah
+            scrollToBottom();
+            
+            return bubbleDiv; // Kembalikan bubble untuk pembaruan (jika loading)
+        }
+
+        /**
+         * Memperbarui konten bubble pesan (digunakan untuk mengganti loading dengan teks).
+         * @param {HTMLElement} bubble - Elemen bubble yang akan diperbarui
+         * @param {string} newText - Teks baru
+         */
+        function updateMessageBubble(bubble, newText) {
+            // Hapus animasi loading jika ada
+            bubble.innerHTML = ''; 
+            
+            // Tambahkan paragraf baru dengan teks respons
+            const textP = document.createElement('p');
+            textP.textContent = newText;
+            bubble.appendChild(textP);
+        }
+
+        /**
+         * Mengirim prompt ke Gemini API dan mengembalikan respons teks.
+         * @param {string} prompt - Teks input pengguna
+         * @returns {Promise<string>} - Teks respons dari bot
+         */
+        async function getGeminiResponse(prompt) {
+            const payload = {
+                contents: [
+                    {
+                        parts: [
+                            { text: prompt }
+                        ]
+                    }
+                ]
+                // 'systemInstruction' bisa ditambahkan di sini jika perlu
+                // systemInstruction: {
+                //     parts: [{ text: "Anda adalah chatbot yang ramah dan membantu." }]
+                // },
+            };
+
+            const response = await fetchWithBackoff(API_URL, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                },
+                body: JSON.stringify(payload),
+            });
+
+            if (!response.ok) {
+                const errorBody = await response.json();
+                console.error("API Error Response:", errorBody);
+                throw new Error(`API request failed with status ${response.status}: ${errorBody.error?.message || response.statusText}`);
+            }
+
+            const result = await response.json();
+            
+            // Ekstrak teks dari respons
+            const botText = result.candidates?.[0]?.content?.parts?.[0]?.text;
+
+            if (!botText) {
+                console.error("Invalid response structure:", result);
+                throw new Error("Tidak dapat menemukan teks respons dalam data API.");
+            }
+
+            return botText;
+        }
+
+        /**
+         * Fungsi fetch dengan implementasi exponential backoff sederhana.
+         * @param {string} url - URL API
+         * @param {object} options - Opsi Fetch (method, headers, body)
+         * @param {number} [retries=4] - Jumlah maksimum percobaan ulang
+         * @param {number} [delay=1000] - Penundaan awal (ms)
+         * @returns {Promise<Response>} - Respons Fetch
+         */
+        async function fetchWithBackoff(url, options, retries = 4, delay = 1000) {
+            for (let i = 0; i < retries; i++) {
+                try {
+                    const response = await fetch(url, options);
+
+                    // Berhasil (bahkan jika 4xx/5xx, kita kembalikan untuk ditangani oleh pemanggil)
+                    if (response.status !== 429 && response.status < 500) {
+                        return response;
+                    }
+                    
+                    // Jika 429 (Too Many Requests) atau 5xx (Server Error), coba lagi
+                    if (i === retries - 1) {
+                        // Percobaan terakhir gagal
+                        return response; // Kembalikan respons error terakhir
+                    }
+
+                    // Tunggu sebelum mencoba lagi
+                    await new Promise(resolve => setTimeout(resolve, delay));
+                    delay *= 2; // Tambah penundaan (exponential backoff)
+
+                } catch (error) {
+                    // Error jaringan, coba lagi
+                    if (i === retries - 1) {
+                        throw error; // Lemparkan error pada percobaan terakhir
+                    }
+                    await new Promise(resolve => setTimeout(resolve, delay));
+                    delay *= 2;
+                }
+            }
+        }
+
+        /**
+         * Scroll otomatis ke pesan terbaru.
+         */
+        function scrollToBottom() {
+            chatHistory.scrollTop = chatHistory.scrollHeight;
+        }
+
+    </script>
+</body>
+</html>
